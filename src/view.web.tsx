@@ -1,9 +1,10 @@
 import type { HlsSource } from "@videojs/hlsjs-video";
 import { Container } from "@videojs/react";
-import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { Video } from "@videojs/react/video";
 import {
 	type CSSProperties,
+	lazy,
+	Suspense,
 	useEffect,
 	useMemo,
 	useRef,
@@ -15,6 +16,13 @@ import { getSubtitleFormat, type WebOmniPlayer } from "./player.web";
 import { usePlayer } from "./provider.web";
 import type { SubtitleAssets } from "./types/subtitles";
 import type { OmniViewProps } from "./types/view";
+
+// hls.js is big, only load it when a hls stream is played
+const HlsJsVideo = lazy(() =>
+	import("@videojs/react/media/hlsjs-video").then((m) => ({
+		default: m.HlsJsVideo,
+	})),
+);
 
 const SubtitleOverlay = ({
 	video,
@@ -171,27 +179,29 @@ export const OmniView = ({
 			ref={containerRef}
 			style={{ position: "relative", ...style }}
 		>
-			<Tech
-				ref={setVideo}
-				{...(isHls ? { source: hlsSource } : { src: url })}
-				autoPlay={autoplay}
-				playsInline
-				crossOrigin="anonymous"
-				style={{ width: "100%", height: "100%", objectFit: "contain" }}
-			>
-				{(source?.subtitles ?? []).map((subtitle) => (
-					<track
-						// a reused <track> that is showing reloads as soon as its src
-						// changes, before hls.js clears every textTrack's cues on load
-						key={`${source?.src.uri}:${subtitle.id}`}
-						id={subtitle.id}
-						kind="subtitles"
-						src={subtitle.link}
-						srcLang={subtitle.language}
-						label={subtitle.label ?? subtitle.language ?? subtitle.id}
-					/>
-				))}
-			</Tech>
+			<Suspense>
+				<Tech
+					ref={setVideo}
+					{...(isHls ? { source: hlsSource } : { src: url })}
+					autoPlay={autoplay}
+					playsInline
+					crossOrigin="anonymous"
+					style={{ width: "100%", height: "100%", objectFit: "contain" }}
+				>
+					{(source?.subtitles ?? []).map((subtitle) => (
+						<track
+							// a reused <track> that is showing reloads as soon as its src
+							// changes, before hls.js clears every textTrack's cues on load
+							key={`${source?.src.uri}:${subtitle.id}`}
+							id={subtitle.id}
+							kind="subtitles"
+							src={subtitle.link}
+							srcLang={subtitle.language}
+							label={subtitle.label ?? subtitle.language ?? subtitle.id}
+						/>
+					))}
+				</Tech>
+			</Suspense>
 			{castStatus !== "connected" && castStatus !== "connecting" && (
 				<SubtitleOverlay
 					video={video}
